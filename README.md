@@ -1,5 +1,13 @@
 # keirin-data-hub
 
+## 競輪データの統一窓口（2026-11-26）
+
+**[データ総合台帳（保存先・件数・期間・利用方法）](docs/DATA_CATALOG.md)** ／ [機械可読索引](config/data_catalog.json)
+
+`python scripts/catalog.py list` で資産一覧、`show ID` で保存先、`files ID` でファイル一覧を確認できます。原本は移動・複製せず、暗号化済みデータは復号してから利用してください。
+
+以下は従来の監査プロジェクトの説明です。
+
 Public **code-only** hub for preparing one common historical keirin dataset for nyanta AI and haruqube AI.
 
 ## Current status — Step 4: opt-in audit of one real archived week
