@@ -1,0 +1,102 @@
+name: Loto Keirin 15-year historical line archive
+on:
+  push:
+    branches: [research/car-line-composition-20261208]
+    paths:
+      - '.github/workflows/loto-keirin-15y-archive.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: loto-15y-source-collection
+  cancel-in-progress: false
+jobs:
+  pilot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      months: ${{ steps.plan.outputs.months }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install requests beautifulsoup4 lxml
+      - run: python research/car_line_composition/collect_loto_15y.py --pilot --out pilot --pause 2
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: loto-15y-pilot
+          path: pilot/
+          retention-days: 90
+      - id: plan
+        run: |
+          python - <<'PY'
+          import os,json
+          months=[f'{y:04d}-{m:02d}' for y in range(2012,2027) for m in range(1,13)]
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f:f.write('months='+json.dumps(months)+'\n')
+          PY
+  monthly:
+    needs: pilot
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        month: ${{ fromJSON(needs.pilot.outputs.months) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install requests beautifulsoup4 lxml
+      - name: Restore verified month checkpoint if available
+        uses: actions/cache/restore@v4
+        with:
+          path: archive/${{ matrix.month }}
+          key: loto-lines-v1-${{ matrix.month }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            loto-lines-v1-${{ matrix.month }}-
+      - run: python research/car_line_composition/collect_loto_15y.py --month "${{ matrix.month }}" --out "archive/${{ matrix.month }}" --pause 2
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: archive/${{ matrix.month }}
+          key: loto-lines-v1-${{ matrix.month }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: loto-15y-${{ matrix.month }}
+          path: archive/
+          if-no-files-found: warn
+          retention-days: 90
+  audit:
+    needs: [pilot,monthly]
+    if: always() && needs.pilot.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: loto-15y-20*
+          merge-multiple: true
+          path: archive
+      - uses: actions/download-artifact@v4
+        with:
+          name: car-line-composition-results
+          run-id: 47955769758
+          github-token: ${{ github.token }}
+          path: baseline
+      - run: python research/car_line_composition/audit_loto_15y.py archive baseline/one_race_one_row.csv.gz consolidated
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: loto-15y-consolidated
+          path: consolidated/
+          retention-days: 90
