@@ -1,0 +1,47 @@
+name: Loto Keirin v6 cause diagnostics
+on:
+  push:
+    branches: [research/car-line-composition-20261208]
+    paths:
+      - '.github/workflows/loto-keirin-v6.yml'
+      - 'research/car_line_composition/loto_keirin_v6_diagnostics.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  diagnostic:
+    strategy:
+      fail-fast: false
+      matrix:
+        bet: [trio, trifecta]
+        mode: [volume_a, volume_b, method, drift]
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: car-line-composition-results
+          run-id: 47955769758
+          github-token: ${{ github.token }}
+          path: input
+      - run: pip install numpy
+      - run: python research/car_line_composition/loto_keirin_v6_diagnostics.py --selftest
+      - name: Paired historical cause diagnostics
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -u research/car_line_composition/loto_keirin_v6_diagnostics.py input/one_race_one_row.csv.gz ${{ matrix.bet }} ${{ matrix.mode }} | tee diagnostic-log.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: loto-v6-${{ matrix.bet }}-${{ matrix.mode }}
+          path: |
+            diagnostic-results/
+            diagnostic-log.txt
+          if-no-files-found: warn
+          retention-days: 90
