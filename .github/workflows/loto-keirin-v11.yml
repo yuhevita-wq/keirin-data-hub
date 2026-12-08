@@ -1,0 +1,57 @@
+name: Loto Keirin v11 calibration and applicability
+on:
+  push:
+    branches: [research/car-line-composition-20261208]
+    paths:
+      - '.github/workflows/loto-keirin-v11.yml'
+      - 'research/car_line_composition/loto_keirin_v11_calibration.py'
+      - 'research/car_line_composition/loto_keirin_v11_gate.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  applicability:
+    strategy:
+      fail-fast: false
+      matrix:
+        bet: [trio, trifecta]
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      OPENBLAS_NUM_THREADS: '2'
+      OMP_NUM_THREADS: '2'
+      MKL_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: car-line-composition-results
+          run-id: 47955769758
+          github-token: ${{ github.token }}
+          path: input
+      - run: pip install numpy==2.5.5 pandas==3.1.2 scikit-learn==1.9.1 scipy==1.18.1 threadpoolctl==3.8.0 joblib==1.6.0
+      - run: |
+          python research/car_line_composition/loto_keirin_v11_calibration.py --selftest
+          python research/car_line_composition/loto_keirin_v11_gate.py --selftest
+      - name: Compare probability calibration on paired historical races
+        run: |
+          set -euo pipefail
+          python -u research/car_line_composition/loto_keirin_v11_calibration.py input/one_race_one_row.csv.gz ${{ matrix.bet }} | tee features-log.txt
+      - name: Evaluate three-year stability and robust applicability
+        run: |
+          set -euo pipefail
+          python -u research/car_line_composition/loto_keirin_v11_gate.py v11-results/${{ matrix.bet }}/race_features.csv.gz | tee gate-log.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: loto-v11-${{ matrix.bet }}
+          path: |
+            v11-results/
+            features-log.txt
+            gate-log.txt
+          if-no-files-found: warn
+          retention-days: 90
