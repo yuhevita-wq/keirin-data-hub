@@ -1,0 +1,40 @@
+name: Final odds composition calibration
+on:
+  push:
+    branches: [research/car-line-composition-20261208]
+    paths:
+      - '.github/workflows/car-line-final-odds.yml'
+      - 'research/car_line_composition/final_odds_audit.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: car-line-composition-results
+          run-id: 47955769758
+          github-token: ${{ github.token }}
+          path: input
+      - run: pip install numpy
+      - name: Audit final market against historical frequency
+        run: python -u research/car_line_composition/final_odds_audit.py input/one_race_one_row.csv.gz | tee ev-log.txt
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: final-odds-calibration
+          path: |
+            ev-results/*.csv
+            ev-results/audit.json
+            ev-log.txt
+          if-no-files-found: warn
+          retention-days: 90
