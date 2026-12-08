@@ -1,0 +1,41 @@
+name: Loto Keirin v10 example reproduction
+on:
+  push:
+    branches: [research/car-line-composition-20261208]
+    paths:
+      - '.github/workflows/loto-keirin-v10-examples.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  reproduce:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      OPENBLAS_NUM_THREADS: '2'
+      OMP_NUM_THREADS: '2'
+      MKL_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v4
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: loto-v10-trifecta
+          run-id: 47969746476
+          github-token: ${{ github.token }}
+          path: input
+      - uses: actions/download-artifact@v4
+        with:
+          name: car-line-composition-results
+          run-id: 47955769758
+          github-token: ${{ github.token }}
+          path: census
+      - run: pip install numpy==2.5.5 pandas==3.1.2 scikit-learn==1.9.1 scipy==1.18.1 threadpoolctl==3.8.0 joblib==1.6.0
+      - run: python -u research/car_line_composition/loto_keirin_v10_examples.py input/v10-results/trifecta/race_features.csv.gz census/one_race_one_row.csv.gz input/v10-results/trifecta/gate_summary.csv
+      - uses: actions/upload-artifact@v4
+        with:
+          name: loto-v10-verified-examples
+          path: gate_examples.json
