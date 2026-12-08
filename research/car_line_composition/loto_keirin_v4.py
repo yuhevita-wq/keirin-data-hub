@@ -15,8 +15,6 @@ BINS={
  "fine":np.array([1,2,3,5,7,10,15,20,30,50,75,100,150,200,300,500,750,1000,2000,5000,np.inf])
 }
 MODELS=("market","frequency","coarse_raw","coarse_s5","coarse_s20","fine_raw","fine_s5","fine_s20")
-K=(1,3,5,10)
-EV=(1.0,1.2,1.5)
 audit=Counter()
 def band(n):return "0-4" if n<5 else "5-19" if n<20 else "20-49" if n<50 else "50+"
 def add(m,n,h,pay,expected):
@@ -40,6 +38,7 @@ def main():
     histories={}; totals=Counter()
     metrics=defaultdict(Counter);scores=defaultdict(Counter);cal=defaultdict(Counter)
     cell_support=defaultdict(Counter)
+    point_counts=Counter()
     def getcells(name,key,L):
         d=cells[name]
         if key not in d:
@@ -115,16 +114,14 @@ def main():
                         score=scores[sk];score["races"]+=1
                         score["logloss"]-=math.log(max(float(p[win]),1e-12))
                         score["brier"]+=float(np.dot(p,p)-2*p[win]+1)
-                        # Descriptive comparison of ranked results; all odds are final.
-                        rank=np.argsort(-p,kind="stable")
-                        for j in K:
-                            pick=rank[:j];h=bool(np.any(pick==win))
-                            add(metrics[sk+("prob_top"+str(j),)],len(pick),h,pay if h else 0,float(ev[pick].sum()))
-                        for threshold in EV:
-                            pick=np.flatnonzero(ev>=threshold)
-                            if len(pick):
-                                h=bool(np.any(pick==win))
-                                add(metrics[sk+("ev_ge_"+str(threshold),)],len(pick),h,pay if h else 0,float(ev[pick].sum()))
+                        # No fixed or capped number of selections.
+                        pick=np.flatnonzero(ev>1.0)
+                        point_counts[sk+(len(pick),)]+=1
+                        m=metrics[sk+("ev_gt_1.0",)]
+                        m["evaluated_races"]+=1
+                        if len(pick):
+                            h=bool(np.any(pick==win))
+                            add(m,len(pick),h,pay if h else 0,float(ev[pick].sum()))
                         # Probability and final-price calibration: weighted by candidate count, not race count.
                         if name in ("market","coarse_s5","fine_s5"):
                             for j in range(len(BINS["coarse"])-1):
@@ -143,21 +140,22 @@ def main():
             print("MONTH",month,"valid markets",len(pending),flush=True)
         print("YEAR",year,"matched",len(books),flush=True)
     def metricrow(k,m):
-        return (*k,m["races"],m["tickets"],m["hit_races"],m["hit_races"]/m["races"],m["return_units"]/m["tickets"],m["expected_units"]/m["tickets"])
-    save("yearly.csv",["year","bet","prior_examples","model","rule","races","tickets","hit_races","hit_rate","return_rate","estimated_return_rate"],(metricrow(k,m) for k,m in sorted(metrics.items())))
+        return (*k,m["evaluated_races"],m["races"],m["evaluated_races"]-m["races"],m["tickets"],m["hit_races"],m["hit_races"]/m["races"] if m["races"] else "",m["return_units"]/m["tickets"] if m["tickets"] else "",m["expected_units"]/m["tickets"] if m["tickets"] else "")
+    save("yearly.csv",["year","bet","prior_examples","model","rule","evaluated_races","races_with_selections","races_without_selections","tickets","hit_races","hit_rate","return_rate","estimated_return_rate"],(metricrow(k,m) for k,m in sorted(metrics.items())))
     pooled=defaultdict(Counter);ps=defaultdict(Counter)
     for (y,b,band_,name,rule),m in metrics.items():pooled[("all",b,band_,name,rule)].update(m);pooled[("all",b,"all",name,rule)].update(m)
     for (y,b,band_,name),m in scores.items():ps["all",b,band_,name].update(m);ps["all",b,"all",name].update(m)
-    save("summary.csv",["period","bet","prior_examples","model","rule","races","tickets","hit_races","hit_rate","return_rate","estimated_return_rate"],(metricrow(k,m) for k,m in sorted(pooled.items())))
+    save("summary.csv",["period","bet","prior_examples","model","rule","evaluated_races","races_with_selections","races_without_selections","tickets","hit_races","hit_rate","return_rate","estimated_return_rate"],(metricrow(k,m) for k,m in sorted(pooled.items())))
     save("probability_scores.csv",["period","bet","prior_examples","model","races","logloss","brier"],((*k,m["races"],m["logloss"]/m["races"],m["brier"]/m["races"]) for k,m in sorted({**scores,**ps}.items())))
     save("odds_calibration.csv",["year","bet","model","odds_low","odds_high","candidates","hits","observed_rate","estimated_rate"],((y,b,name,BINS["coarse"][j],BINS["coarse"][j+1],m["n"],m["hits"],m["hits"]/m["n"],m["pred"]/m["n"]) for (y,b,name,j),m in sorted(cal.items())))
+    save("point_count_distribution.csv",["year","bet","prior_examples","model","observed_point_count","races"],((*k,v) for k,v in sorted(point_counts.items())))
     save("cell_support.csv",["year","bet","binning","prior_cell_count","candidates","hits"],((*k,m["candidates"],m["hits"]) for k,m in sorted(cell_support.items())))
-    (OUT/"audit.json").write_text(json.dumps({"source_commit":REF,"audit":dict(audit),"bins":{k:v[:-1].tolist()+["inf"] for k,v in BINS.items()},"models":MODELS},indent=2))
+    (OUT/"audit.json").write_text(json.dumps({"source_commit":REF,"audit":dict(audit),"bins":{k:v[:-1].tolist()+["inf"] for k,v in BINS.items()},"models":MODELS,"selection_rule":"all selections with p * final_odds > 1.0; no point limits"},indent=2))
     print("AUDIT",json.dumps(dict(audit)),flush=True)
     for k,m in sorted(ps.items()):
         if k[2]=="all":print("SCORE",*k,m["races"],round(m["logloss"]/m["races"],5),round(m["brier"]/m["races"],6),flush=True)
     for k,m in sorted(pooled.items()):
-        if k[2]=="all" and k[-1] in ("prob_top3","ev_ge_1.0","ev_ge_1.2","ev_ge_1.5"):
-            print("RESULT",*k,m["races"],m["tickets"],round(m["hit_races"]/m["races"]*100,2),round(m["return_units"]/m["tickets"]*100,2),round(m["expected_units"]/m["tickets"]*100,2),flush=True)
+        if k[2]=="all":
+            print("RESULT",*k,"evaluated",m["evaluated_races"],"selected_races",m["races"],"tickets",m["tickets"],"hit_pct",round(m["hit_races"]/m["races"]*100,2) if m["races"] else None,"roi_pct",round(m["return_units"]/m["tickets"]*100,2) if m["tickets"] else None,"estimated_pct",round(m["expected_units"]/m["tickets"]*100,2) if m["tickets"] else None,flush=True)
     if not scores:raise RuntimeError("No evaluable markets")
 if __name__=="__main__":main()
