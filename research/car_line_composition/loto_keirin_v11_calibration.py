@@ -86,8 +86,8 @@ def main():
         for m in months:
             pending=[];month_losses=defaultdict(float);month_n=0
             if online_n:
-                avg=np.array([online_losses[x]/online_n for x in experts]);w=np.exp(-100*(avg-avg.min()));w/=w.sum()
-            else:w=np.ones(len(experts))/len(experts)
+                avg=np.array([online_losses[x]/online_n for x in experts]);expert_weights=np.exp(-100*(avg-avg.min()));expert_weights/=expert_weights.sum()
+            else:expert_weights=np.ones(len(experts))/len(experts)
             for r in rows[m]:
                 rid=r["race_id"];comp=r["composition"];cars="".join(sorted(comp.replace("/","")));g=len(cars)
                 if rid not in books or rid in conflict:continue
@@ -151,7 +151,8 @@ def main():
                 for k in (2,10,50):
                     P["within_band_"+str(k)]=project(P["relative_"+str(k)],bi,target,1.)
                 # Mix prior experts using ONLY completed prior months' mean predictive loss.
-                P["online_mixture"]=norm(sum(ww*P[n] for ww,n in zip(w,experts)))
+                assert expert_weights.shape==(len(experts),) and np.isclose(expert_weights.sum(),1.)
+                P["online_mixture"]=norm(sum(ww*P[n] for ww,n in zip(expert_weights,experts)))
                 for n in experts:month_losses[n]+=-math.log(P[n][win])
                 month_n+=1
                 if rid in {"3120260416010008","8120260319020010","5520260623010012","4220260210020011"}:
@@ -211,7 +212,7 @@ def main():
                 for k in kk.values():H[k][j]+=1;E[k]+=qm
             for n,v in month_losses.items():online_losses[n]+=v
             online_n+=month_n
-            print("MONTH",b,m,len(pending),"online_weights",dict(zip(experts,w.tolist())),flush=True)
+            print("MONTH",b,m,len(pending),"online_weights",dict(zip(experts,expert_weights.tolist())),flush=True)
         del books
     def save(name,header,data):
         with (out/name).open("w",encoding="utf-8-sig",newline="") as f:
