@@ -1,0 +1,37 @@
+name: Car-line composition census
+on:
+  push:
+    branches: [research/car-line-composition-20261208]
+    paths:
+      - '.github/workflows/car-line-composition.yml'
+      - 'research/car_line_composition/analyze.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  census:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Scan and evaluate actual historical data
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -u research/car_line_composition/analyze.py
+      - name: Publish census and monthly holdout results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: car-line-composition-results
+          path: composition-results/
+          if-no-files-found: warn
+          retention-days: 90
+      - name: Show audit in run summary
+        if: always()
+        run: |
+          if test -f composition-results/audit.json; then
+            python -c 'import json; a=json.load(open("composition-results/audit.json")); a.pop("source_files",None); print("### Data audit"); print("\`\`\`json"); print(json.dumps(a,ensure_ascii=False,indent=2)); print("\`\`\`")' >> "$GITHUB_STEP_SUMMARY"
+          fi
