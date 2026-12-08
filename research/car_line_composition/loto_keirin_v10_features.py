@@ -45,7 +45,8 @@ def main():
     exact=History(FINE);glob=defaultdict(lambda:np.zeros((3,len(FINE)-1)))
     scores=defaultdict(lambda:np.zeros(6));metrics=defaultdict(lambda:np.zeros(6));cal=defaultdict(lambda:np.zeros((B,4)))
     cache={};counts=Counter()
-    feature_rows=[]
+    feature_file=gzip.open(out/"race_features.csv.gz","wt",encoding="utf-8",newline="")
+    feature_writer=None;feature_count=0
     chosen_models=("v4_s5","v4_s20","v4_s5_residual","v4_s20_residual","residual_field","residual_shape_stage")
     def record(m,cohort,name,p,q,o,bi,win,pay):
         p=norm(p);n=scores[m,cohort,name]
@@ -164,7 +165,9 @@ def main():
                         row[tag+"_mean_ev"]=float(ev[sel].mean()) if n0 else 0.
                         row["y_"+tag+"_hit"]=int(sel[win])
                         row["y_"+tag+"_return"]=float(pay*sel[win])
-                    feature_rows.append(row)
+                    if feature_writer is None:
+                        feature_writer=csv.DictWriter(feature_file,fieldnames=list(row));feature_writer.writeheader()
+                    feature_writer.writerow(row);feature_count+=1
                 cohorts=["all"]
                 if exact.n[comp]>=5:cohorts.append("exact_ge5")
                 for name,p in P.items():
@@ -187,10 +190,9 @@ def main():
                 ag[key]+=v
         return ag
     S=aggregate(scores);M=aggregate(metrics);C=aggregate(cal)
-    if not feature_rows:raise RuntimeError("No race feature rows")
-    with gzip.open(out/"race_features.csv.gz","wt",encoding="utf-8",newline="") as f:
-        w=csv.DictWriter(f,fieldnames=list(feature_rows[0]));w.writeheader();w.writerows(feature_rows)
-    print("FEATURE_ROWS",b,len(feature_rows),flush=True)
+    feature_file.close()
+    if not feature_count:raise RuntimeError("No race feature rows")
+    print("FEATURE_ROWS",b,feature_count,flush=True)
     def sr(k,v):return (*k,int(v[0]),*(v[1:]/v[0]))
     def mr(k,v):
         n,selected,t,h,p,e=v
