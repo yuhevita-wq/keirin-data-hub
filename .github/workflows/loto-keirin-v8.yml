@@ -1,0 +1,42 @@
+name: Loto Keirin v8 payout distribution
+on:
+  push:
+    branches: [research/car-line-composition-20261208]
+    paths:
+      - '.github/workflows/loto-keirin-v8.yml'
+      - 'research/car_line_composition/loto_keirin_v8_payout_distribution.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  distribution:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: car-line-composition-results
+          run-id: 47955769758
+          github-token: ${{ github.token }}
+          path: input
+      - run: pip install numpy
+      - run: python research/car_line_composition/loto_keirin_v8_payout_distribution.py --selftest
+      - name: Payout distribution and temporal validation
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -u research/car_line_composition/loto_keirin_v8_payout_distribution.py input/one_race_one_row.csv.gz | tee distribution-log.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: loto-v8-payout-distribution
+          path: |
+            payout-results/
+            distribution-log.txt
+          if-no-files-found: warn
+          retention-days: 90
