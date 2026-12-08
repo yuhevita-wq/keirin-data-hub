@@ -1,0 +1,33 @@
+name: Audit missing historical line causes
+on:
+  push:
+    branches: [research/car-line-composition-20261208]
+    paths:
+      - '.github/workflows/audit-loto-line-missing.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: loto-15y-consolidated
+          run-id: 48027343197
+          github-token: ${{ github.token }}
+          path: input
+      - run: pip install requests beautifulsoup4 lxml
+      - run: python -u research/car_line_composition/audit_line_missing_causes.py input/all_source_rows.jsonl.gz
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: missing-line-cause-audit
+          path: missing-line-audit/
+          retention-days: 90
