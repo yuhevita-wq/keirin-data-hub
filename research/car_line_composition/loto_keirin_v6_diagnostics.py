@@ -66,7 +66,8 @@ def main():
     if mode.startswith("volume"):hs.update({"quarter":History(FINE),"half":History(FINE)})
     if mode=="method":hs["coarse"]=History(COARSE)
     if mode=="drift":hs.update({str(k):History(FINE,k) for k in (6,12,24)})
-    glob={tag:defaultdict(lambda:np.zeros((3,len(edges)-1),dtype=np.float64)) for tag,edges in (("fine",FINE),("coarse",COARSE))}
+    glob={tag:defaultdict(lambda edges=edges:np.zeros((3,len(edges)-1),dtype=np.float64)) for tag,edges in (("fine",FINE),("coarse",COARSE))}
+    assert glob["fine"][7].shape[1]==len(FINE)-1 and glob["coarse"][7].shape[1]==len(COARSE)-1
     score=defaultdict(lambda:np.zeros(8));cal=defaultdict(lambda:np.zeros((10,6)))
     coverage=defaultdict(lambda:np.zeros((5,4)));masses=defaultdict(lambda:np.zeros(4))
     cache={};seed=37 if mode=="volume_a" else 101
