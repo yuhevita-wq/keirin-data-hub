@@ -1,0 +1,31 @@
+name: Loto exact history size and EV cross audit
+on:
+  push:
+    branches: [research/car-line-composition-20261208]
+    paths:
+      - '.github/workflows/loto-support-ev-cross.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  cross:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: loto-2026-actual-odds-test
+          run-id: 48265275582
+          github-token: ${{ github.token }}
+          path: input
+      - run: python -u research/car_line_composition/loto_support_ev_cross_audit.py --ledger input/race_ledger.jsonl.gz --out cross
+      - uses: actions/upload-artifact@v4
+        with:
+          name: loto-support-ev-cross
+          path: cross/
+          retention-days: 90
