@@ -1,0 +1,91 @@
+name: Loto archive V2 repair
+on:
+  push:
+    branches: [research/car-line-composition-20261208]
+    paths:
+      - '.github/workflows/loto-archive-v2-repair.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: loto-archive-v2-repair
+  cancel-in-progress: false
+jobs:
+  pilot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: loto-15y-consolidated
+          run-id: 48027343197
+          github-token: ${{ github.token }}
+          path: input
+      - uses: actions/download-artifact@v4
+        with:
+          name: missing-line-cause-audit
+          run-id: 48183282725
+          github-token: ${{ github.token }}
+          path: cases
+      - run: pip install requests beautifulsoup4 lxml
+      - run: python -u research/car_line_composition/repair_loto_archive_pilot.py input/all_source_rows.jsonl.gz cases/cases.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: loto-archive-v2-pilot
+          path: pilot_repaired.json
+          retention-days: 90
+  repair:
+    needs: pilot
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        year: [2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: loto-15y-consolidated
+          run-id: 48027343197
+          github-token: ${{ github.token }}
+          path: input
+      - run: pip install requests beautifulsoup4 lxml
+      - run: python -u research/car_line_composition/repair_loto_archive_v2.py --source input/all_source_rows.jsonl.gz --year ${{ matrix.year }} --out "repaired/${{ matrix.year }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: loto-archive-v2-${{ matrix.year }}
+          path: repaired/
+          retention-days: 90
+  merge:
+    needs: [pilot,repair]
+    if: always() && needs.pilot.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: loto-archive-v2-20*
+          merge-multiple: true
+          path: repaired
+      - run: python research/car_line_composition/merge_loto_archive_v2.py repaired consolidated-v2
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: loto-archive-v2-consolidated
+          path: consolidated-v2/
+          retention-days: 90
