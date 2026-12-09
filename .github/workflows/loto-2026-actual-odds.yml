@@ -1,0 +1,33 @@
+name: Loto 2026 actual full odds frozen probability test
+on:
+  push:
+    branches: [research/car-line-composition-20261208]
+    paths:
+      - '.github/workflows/loto-2026-actual-odds.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: loto-archive-v2-consolidated
+          run-id: 48209865300
+          github-token: ${{ github.token }}
+          path: input
+      - run: pip install numpy==2.2.6
+      - run: python -u research/car_line_composition/loto_frozen_2026_actual_odds.py --source input/normal.jsonl.gz --out actual-odds-2026
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: loto-2026-actual-odds-test
+          path: actual-odds-2026/
+          retention-days: 90
