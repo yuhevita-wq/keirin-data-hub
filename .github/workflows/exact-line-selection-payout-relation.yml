@@ -1,0 +1,36 @@
+name: Exact line and selection payout relationship
+on:
+  push:
+    branches: [research/car-line-composition-20261208]
+    paths:
+      - '.github/workflows/exact-line-selection-payout-relation.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  relation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        bet: [trifecta, trio, exacta, quinella, wide, frame_exacta, frame_quinella]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: loto-archive-v2-consolidated
+          run-id: 48209865300
+          github-token: ${{ github.token }}
+          path: input
+      - run: pip install numpy==2.2.6
+      - run: python -u research/car_line_composition/exact_line_selection_payout_relation.py --source input/normal.jsonl.gz --bet "${{ matrix.bet }}" --out "relation/${{ matrix.bet }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: exact-line-selection-payout-${{ matrix.bet }}
+          path: relation/
+          retention-days: 90
