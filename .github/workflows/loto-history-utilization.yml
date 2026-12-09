@@ -1,0 +1,33 @@
+name: Loto history utilization hypothesis test
+on:
+  push:
+    branches: [research/car-line-composition-20261208]
+    paths:
+      - '.github/workflows/loto-history-utilization.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: loto-archive-v2-consolidated
+          run-id: 48209865300
+          github-token: ${{ github.token }}
+          path: input
+      - run: pip install numpy==2.2.6
+      - run: python -u research/car_line_composition/loto_history_utilization.py --source input/normal.jsonl.gz --out history-utilization
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: loto-history-utilization
+          path: history-utilization/
+          retention-days: 90
