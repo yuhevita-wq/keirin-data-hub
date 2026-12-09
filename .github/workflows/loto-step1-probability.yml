@@ -1,0 +1,67 @@
+name: Loto step 1 - exact line probability learning
+on:
+  push:
+    branches: [research/car-line-composition-20261208]
+    paths:
+      - '.github/workflows/loto-step1-probability.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  learn:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 7
+      matrix:
+        bet: [trifecta, trio, exacta, quinella, wide, frame_exacta, frame_quinella]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: loto-archive-v2-consolidated
+          run-id: 48209865300
+          github-token: ${{ github.token }}
+          path: input
+      - run: pip install numpy==2.2.6
+      - run: python -u research/car_line_composition/learn_loto_step1.py --source input/normal.jsonl.gz --bet "${{ matrix.bet }}" --out "step1/${{ matrix.bet }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: loto-step1-${{ matrix.bet }}
+          path: step1/
+          retention-days: 90
+  audit:
+    needs: learn
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: loto-step1-*
+          merge-multiple: true
+          path: step1
+      - run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          rows={}
+          for p in sorted(Path("step1").glob("*/summary.json")):
+              a=json.loads(p.read_text())
+              rows[a["bet"]]={"counts":a["counts"],"frozen_choices":a["frozen_2026_choices"],"2026":{m:a["2026"][m] for m in ("uniform","car_only","exact_empirical","adaptive_exact","frozen_2026_exact")}}
+              assert a["no_odds_or_payout_amounts_used"] and a["counts"]["source_normal"]==261649
+          Path("step1_audit.json").write_text(json.dumps(rows,indent=2))
+          print("STEP1_AUDIT",json.dumps(rows))
+          assert len(rows)==7,"missing bet results"
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: loto-step1-audit
+          path: step1_audit.json
+          retention-days: 90
