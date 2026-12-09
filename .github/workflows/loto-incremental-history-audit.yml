@@ -1,0 +1,32 @@
+name: Loto incremental history information audit
+on:
+  push:
+    branches: [research/car-line-composition-20261208]
+    paths:
+      - '.github/workflows/loto-incremental-history-audit.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: loto-archive-v2-consolidated
+          run-id: 48209865300
+          github-token: ${{ github.token }}
+          path: input
+      - run: pip install numpy==2.2.6
+      - run: python -u research/car_line_composition/loto_incremental_history_audit.py --source input/normal.jsonl.gz --out incremental-history
+      - uses: actions/upload-artifact@v4
+        with:
+          name: loto-incremental-history-audit
+          path: incremental-history/
+          retention-days: 90
