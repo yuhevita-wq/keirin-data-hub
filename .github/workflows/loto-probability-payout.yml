@@ -1,0 +1,71 @@
+name: Loto probability versus official winning payout
+on:
+  push:
+    branches: [research/car-line-composition-20261208]
+    paths:
+      - '.github/workflows/loto-probability-payout.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 7
+      matrix:
+        bet: [trifecta, trio, exacta, quinella, wide, frame_exacta, frame_quinella]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: loto-archive-v2-consolidated
+          run-id: 48209865300
+          github-token: ${{ github.token }}
+          path: input
+      - uses: actions/download-artifact@v4
+        with:
+          name: loto-step1-${{ matrix.bet }}
+          run-id: 48251169813
+          github-token: ${{ github.token }}
+          path: step1
+      - run: pip install numpy==2.2.6
+      - run: python -u research/car_line_composition/loto_probability_actual_payout.py --source input/normal.jsonl.gz --step1 "step1/${{ matrix.bet }}" --bet "${{ matrix.bet }}" --out "payout/${{ matrix.bet }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: loto-probability-payout-${{ matrix.bet }}
+          path: payout/
+          retention-days: 90
+  audit:
+    needs: compare
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: loto-probability-payout-*
+          merge-multiple: true
+          path: payout
+      - run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          rows={}
+          for p in sorted(Path("payout").glob("*/summary.json")):
+              a=json.loads(p.read_text())
+              assert a["step1_2026_reproduced"]
+              rows[a["bet"]]=a
+          Path("audit.json").write_text(json.dumps(rows,indent=2))
+          print("AUDIT",json.dumps({k:{x:v[x] for x in ("counts","all_years_spearman","yearly_spearman","step1_2026_reproduced")} for k,v in rows.items()}))
+          assert len(rows)==7
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: loto-payout-relation-audit
+          path: audit.json
+          retention-days: 90
