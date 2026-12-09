@@ -1,0 +1,31 @@
+name: Build exact car-line historical outcome archive V2
+on:
+  push:
+    branches: [research/car-line-composition-20261208]
+    paths:
+      - '.github/workflows/loto-exact-line-archive-v2.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: loto-archive-v2-consolidated
+          run-id: 48209865300
+          github-token: ${{ github.token }}
+          path: input
+      - run: python -u research/car_line_composition/build_exact_line_archive_v2.py --source input --out exact-line-v2
+      - uses: actions/upload-artifact@v4
+        with:
+          name: loto-exact-line-outcome-database-v2
+          path: exact-line-v2/
+          retention-days: 90
