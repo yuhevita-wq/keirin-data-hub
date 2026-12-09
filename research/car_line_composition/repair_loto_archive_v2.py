@@ -101,6 +101,7 @@ def normal_offline(r):
     p=tuple(map(int,r["podium"].split("-")))
     r["winning_selections"]=labels_from_payout(r,[p],carset)
     r["field_size"]=len(carset);r["dead_heat_top3"]=False
+    r["official_podium_orders"]=[r["podium"]]
     r["repair_status"]="normal_verified_archive"
     return True
 def repair(r,client):
@@ -114,7 +115,7 @@ def repair(r,client):
         r["repair_status"]="excluded_prestart_absence";return r
     if r["line_status"] in ("no_published_icons","no_published_cars"):
         r["repair_status"]="excluded_no_published_line";return r
-    if r["line_status"]=="not_published_or_missing_container":
+    if r["line_status"]=="not_published_or_missing_container" and r["result_status"]=="no order table" and not r.get("payouts"):
         r["repair_status"]="excluded_missing_line_or_result";return r
     try:
         if normal_offline(r):
@@ -137,7 +138,7 @@ def repair(r,client):
     if node is None:
         card=BeautifulSoup(client.get(urlunsplit(("https",u.hostname,path,"",""))),"lxml")
         node=line_node(card)
-    if r["line_status"]=="unrecognized line icon":
+    if node is not None and node.select_one("span.icon_p.bracket_open"):
         key,cars,tokens=contest_line(node)
         r["competition_composition"]=key;r["competition_tokens"]=tokens;r["composition"]=None
     else:
@@ -175,7 +176,7 @@ def main():
     selftest()
     if a.selftest:return
     out=Path(a.out);out.mkdir(parents=True,exist_ok=True)
-    client=Client(2);counts=Counter();rows=[];errors=[];seen=set();t=time.monotonic()
+    client=Client(2);counts=Counter();errors=[];seen=set();t=time.monotonic()
     with gzip.open(a.source,"rt",encoding="utf-8") as src, gzip.open(out/"repaired.jsonl.gz","wt",encoding="utf-8") as dst:
         for line in src:
             r=json.loads(line)
